@@ -1,0 +1,1027 @@
+import React, { useState } from 'react';
+import { AccidentReport, PhotoAttachment } from '../types';
+import { BodyMapSelector } from './BodyMapSelector';
+import { DigitalSignature } from './DigitalSignature';
+import { AIAssistantModal } from './AIAssistantModal';
+import { CompanyLogo } from './CompanyLogo';
+import {
+  Save,
+  Send,
+  Sparkles,
+  Printer,
+  Upload,
+  Image as ImageIcon,
+  Trash2,
+  Clock,
+  AlertTriangle,
+  User,
+  ShieldCheck,
+  Building,
+  Activity,
+  Check,
+  X
+} from 'lucide-react';
+
+interface Props {
+  report: AccidentReport;
+  onSave: (updated: AccidentReport, submitStatus?: AccidentReport['status']) => void;
+  onCancel: () => void;
+  onViewPrint: (report: AccidentReport) => void;
+}
+
+const ACCIDENT_TYPES_OPTIONS = [
+  'ล้ม (Slip/Fall)',
+  'กระแทก (Impact/Collision)',
+  'ทับ/หนีบ (Crushed/Pinched)',
+  'กระเด็น (Struck by Flying Object)',
+  'ถูกบาด/แทง (Cut/Punctured)',
+  'ลื่นไถล (Slip/Trip)',
+  'ตกจากที่สูง (Fall from Height)',
+  'สัมผัสความร้อน/ไฟไหม้ (Burn/Thermal)',
+  'สารเคมีรั่วไหล/สัมผัสสารเคมี (Chemical Exposure)',
+  'ไฟฟ้าช็อต/ดูด (Electrical Shock)',
+];
+
+export const IncidentForm: React.FC<Props> = ({
+  report: initialReport,
+  onSave,
+  onCancel,
+  onViewPrint,
+}) => {
+  const [formData, setFormData] = useState<AccidentReport>(initialReport);
+  const [showAiModal, setShowAiModal] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const handleChange = (field: keyof AccidentReport, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: value,
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const handleAccidentTypeToggle = (typeStr: string) => {
+    const current = formData.accidentTypes || [];
+    if (current.includes(typeStr)) {
+      handleChange(
+        'accidentTypes',
+        current.filter((t) => t !== typeStr)
+      );
+    } else {
+      handleChange('accidentTypes', [...current, typeStr]);
+    }
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    Array.from(files).forEach((file: File) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        if (event.target?.result) {
+          const newPhoto: PhotoAttachment = {
+            id: `photo-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+            url: event.target.result as string,
+            caption: file.name.replace(/\.[^/.]+$/, ''),
+            uploadedAt: new Date().toLocaleString('th-TH'),
+          };
+          setFormData((prev) => ({
+            ...prev,
+            photos: [...prev.photos, newPhoto],
+            photoScene: true, // Auto check photoScene
+          }));
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleRemovePhoto = (photoId: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      photos: prev.photos.filter((p) => p.id !== photoId),
+    }));
+  };
+
+  const handleCaptionChange = (photoId: string, caption: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      photos: prev.photos.map((p) => (p.id === photoId ? { ...p, caption } : p)),
+    }));
+  };
+
+  const handleSubmit = (status: AccidentReport['status'] = 'submitted') => {
+    // Validation
+    if (!formData.reporterName.trim()) {
+      alert('กรุณากรอกชื่อผู้รายงานในข้อ 2');
+      return;
+    }
+    if (!formData.victimName.trim()) {
+      alert('กรุณากรอกชื่อผู้ประสบเหตุในข้อ 3');
+      return;
+    }
+    if (!formData.detailsText.trim()) {
+      alert('กรุณากรอกรายละเอียดอุบัติเหตุในข้อ 5');
+      return;
+    }
+
+    onSave(formData, status);
+    showToast(status === 'submitted' ? 'บันทึกและยื่นรายงานเรียบร้อยแล้ว!' : 'บันทึกฉบับร่างเรียบร้อยแล้ว');
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-6 pb-20 animate-fadeIn">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed top-5 right-5 z-50 bg-slate-900 text-white px-4.5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 border border-slate-700 animate-fadeIn">
+          <Check className="w-5 h-5 text-emerald-400 shrink-0" />
+          <span className="text-xs font-bold">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Header Sticky Bar */}
+      <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 sticky top-3 z-30 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <CompanyLogo className="h-9 w-auto rounded-lg overflow-hidden shadow-xs" />
+          <div className="border-l border-slate-200/80 pl-3">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+              โรงประกอบและซ่อม กม.20 — รายงานอุบัติเหตุภายใน 24 ชั่วโมง
+            </h2>
+            <p className="text-[11px] text-slate-500 font-medium">Km.20 Assembly & Repair Shop — Accident Report Form</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onViewPrint(formData)}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-all"
+          >
+            <Printer className="w-4 h-4 text-slate-500" />
+            <span>พรีวิวการพิมพ์</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSubmit('draft')}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-all"
+          >
+            <Save className="w-4 h-4 text-slate-500" />
+            <span>บันทึกร่าง</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSubmit('submitted')}
+            className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-sm shadow-rose-950/20 transition-all"
+          >
+            <Send className="w-4 h-4" />
+            <span>ยื่นรายงาน</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Form Card */}
+      <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm space-y-8">
+        
+        {/* Document Header */}
+        <div className="border-b-2 border-slate-900 pb-5 text-center space-y-1">
+          <div className="flex items-center justify-center mb-3">
+            <CompanyLogo className="h-10 w-auto" />
+          </div>
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            แบบฟอร์มรายงานอุบัติเหตุภายใน 24 ชั่วโมง
+          </h1>
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+            (Accident Report Form Within 24 Hours)
+          </p>
+          <div className="pt-1 text-sm font-extrabold text-slate-800">
+            หน่วยงาน: โรงประกอบและซ่อม กม.20 (Km.20 Assembly & Repair Shop)
+          </div>
+        </div>
+        
+        {/* Section 1: Report Information */}
+        <section className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200/80 pb-2.5">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-xl bg-slate-900 text-white text-xs flex items-center justify-center font-bold shadow-2xs">1</span>
+              <span>ข้อมูลการเขียนรายงาน (Report Information)</span>
+            </h3>
+            <span className="text-xs text-slate-500 font-medium">วันที่ส่งรายงานปัจจุบัน</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">วันที่ (Date)</label>
+              <input
+                type="date"
+                value={formData.reportDate}
+                onChange={(e) => handleChange('reportDate', e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">เดือน (Month)</label>
+              <input
+                type="text"
+                value={formData.reportMonth}
+                onChange={(e) => handleChange('reportMonth', e.target.value)}
+                placeholder="เช่น กรกฎาคม"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">พ.ศ. (Year)</label>
+              <input
+                type="text"
+                value={formData.reportYear}
+                onChange={(e) => handleChange('reportYear', e.target.value)}
+                placeholder="เช่น 2569"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">เวลา (Time)</label>
+              <input
+                type="time"
+                value={formData.reportTime}
+                onChange={(e) => handleChange('reportTime', e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 2: Reporter Details */}
+        <section className="space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-slate-200/80 pb-2.5">
+            <span className="w-7 h-7 rounded-xl bg-slate-900 text-white text-xs flex items-center justify-center font-bold shadow-2xs">2</span>
+            <h3 className="text-sm font-bold text-slate-900">ข้อมูลผู้รายงาน (Reporter Details)</h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ชื่อผู้รายงาน (Name of Recorder) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={formData.reporterName}
+                onChange={(e) => handleChange('reporterName', e.target.value)}
+                placeholder="นาย/นาง/นางสาว..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่ง (Position)</label>
+              <input
+                type="text"
+                value={formData.reporterPosition}
+                onChange={(e) => handleChange('reporterPosition', e.target.value)}
+                placeholder="ตำแหน่งงาน..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">แผนก (Section)</label>
+              <input
+                type="text"
+                value={formData.reporterSection}
+                onChange={(e) => handleChange('reporterSection', e.target.value)}
+                placeholder="แผนก..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ฝ่าย (Dept)</label>
+              <input
+                type="text"
+                value={formData.reporterDept}
+                onChange={(e) => handleChange('reporterDept', e.target.value)}
+                placeholder="ฝ่าย..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">เบอร์โทรศัพท์ (Tel)</label>
+              <input
+                type="text"
+                value={formData.reporterTel}
+                onChange={(e) => handleChange('reporterTel', e.target.value)}
+                placeholder="08X-XXX-XXXX"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Victim Details */}
+        <section className="space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-slate-200/80 pb-2.5">
+            <span className="w-7 h-7 rounded-xl bg-slate-900 text-white text-xs flex items-center justify-center font-bold shadow-2xs">3</span>
+            <h3 className="text-sm font-bold text-slate-900">ข้อมูลผู้ประสบอุบัติเหตุ (Victim Details)</h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ชื่อผู้ประสบเหตุ (Victim's Name) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={formData.victimName}
+                onChange={(e) => handleChange('victimName', e.target.value)}
+                placeholder="นาย/นาง/นางสาว..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">เลขประจำตัว (ID)</label>
+              <input
+                type="text"
+                value={formData.victimId}
+                onChange={(e) => handleChange('victimId', e.target.value)}
+                placeholder="EMP-XXXX"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่ง (Position)</label>
+              <input
+                type="text"
+                value={formData.victimPosition}
+                onChange={(e) => handleChange('victimPosition', e.target.value)}
+                placeholder="ตำแหน่งงาน..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">แผนก (Section)</label>
+              <input
+                type="text"
+                value={formData.victimSection}
+                onChange={(e) => handleChange('victimSection', e.target.value)}
+                placeholder="แผนก..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ฝ่าย (Dept)</label>
+              <input
+                type="text"
+                value={formData.victimDept}
+                onChange={(e) => handleChange('victimDept', e.target.value)}
+                placeholder="ฝ่าย..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">อายุ (Age - ปี)</label>
+              <input
+                type="number"
+                value={formData.victimAge}
+                onChange={(e) => handleChange('victimAge', e.target.value)}
+                placeholder="เช่น 30"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">เพศ (Sex)</label>
+              <div className="flex items-center gap-4 py-1.5">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="victimSex"
+                    value="ชาย"
+                    checked={formData.victimSex === 'ชาย'}
+                    onChange={() => handleChange('victimSex', 'ชาย')}
+                    className="text-slate-900 focus:ring-slate-800"
+                  />
+                  <span>ชาย</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="victimSex"
+                    value="หญิง"
+                    checked={formData.victimSex === 'หญิง'}
+                    onChange={() => handleChange('victimSex', 'หญิง')}
+                    className="text-slate-900 focus:ring-slate-800"
+                  />
+                  <span>หญิง</span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">อายุงาน (Years of Service)</label>
+              <input
+                type="text"
+                value={formData.victimServiceYears}
+                onChange={(e) => handleChange('victimServiceYears', e.target.value)}
+                placeholder="เช่น 2 ปี 6 เดือน"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ระดับการศึกษา (Education Level)</label>
+              <input
+                type="text"
+                value={formData.victimEducation}
+                onChange={(e) => handleChange('victimEducation', e.target.value)}
+                placeholder="เช่น ม.6 / ปวส. / ปริญญาตรี"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">เบอร์โทรศัพท์ (Tel)</label>
+              <input
+                type="text"
+                value={formData.victimTel}
+                onChange={(e) => handleChange('victimTel', e.target.value)}
+                placeholder="08X-XXX-XXXX"
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 4: Incident Information */}
+        <section className="space-y-5">
+          <div className="flex items-center gap-2.5 border-b border-slate-200/80 pb-2.5">
+            <span className="w-7 h-7 rounded-xl bg-slate-900 text-white text-xs flex items-center justify-center font-bold shadow-2xs">4</span>
+            <h3 className="text-sm font-bold text-slate-900">ข้อมูลการเกิดอุบัติเหตุ (Incident Information)</h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">วันที่เกิดเหตุ (Incident Date)</label>
+              <input
+                type="date"
+                value={formData.incidentDate}
+                onChange={(e) => handleChange('incidentDate', e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">เวลาที่เกิดเหตุ (Incident Time)</label>
+              <input
+                type="time"
+                value={formData.incidentTime}
+                onChange={(e) => handleChange('incidentTime', e.target.value)}
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">บริเวณที่เกิดเหตุ (Location of Incident)</label>
+            <input
+              type="text"
+              value={formData.location}
+              onChange={(e) => handleChange('location', e.target.value)}
+              placeholder="ระบุชื่ออาคาร, แผนก, ไลน์ผลิต, หรือจุดเกิดเหตุโดยละเอียด"
+              className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">งาน/กิจกรรมที่ทำขณะเกิดเหตุ (Task Being Performed)</label>
+            <input
+              type="text"
+              value={formData.taskPerformed}
+              onChange={(e) => handleChange('taskPerformed', e.target.value)}
+              placeholder="อธิบายกิจกรรมหรืองานที่กำลังทำขณะเกิดเหตุ"
+              className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+            />
+          </div>
+
+          {/* Accident Types Options */}
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-2">
+              ลักษณะการบาดเจ็บ / ประเภทอุบัติเหตุ (Type of Accident)
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {ACCIDENT_TYPES_OPTIONS.map((typeStr) => {
+                const isSelected = (formData.accidentTypes || []).includes(typeStr);
+                return (
+                  <button
+                    key={typeStr}
+                    type="button"
+                    onClick={() => handleAccidentTypeToggle(typeStr)}
+                    className={`px-3 py-2 rounded-xl text-xs font-medium border text-left transition-all flex items-center justify-between ${
+                      isSelected
+                        ? 'bg-rose-600 text-white border-rose-700 shadow-2xs font-bold'
+                        : 'bg-white text-slate-700 border-slate-200/90 hover:border-slate-300'
+                    }`}
+                  >
+                    <span>{typeStr}</span>
+                    {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0 ml-1" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-2.5">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                อื่นๆ โปรดระบุ (Other Accident Type - Please Specify)
+              </label>
+              <input
+                type="text"
+                value={formData.otherAccidentType || ''}
+                onChange={(e) => handleChange('otherAccidentType', e.target.value)}
+                placeholder="ระบุประเภทอุบัติเหตุหรือลักษณะการบาดเจ็บเพิ่มเติม..."
+                className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+              />
+            </div>
+          </div>
+
+          {/* Body Map Selector */}
+          <BodyMapSelector
+            selectedParts={formData.injuredBodyParts || []}
+            onChange={(parts) => handleChange('injuredBodyParts', parts)}
+            otherPart={formData.otherInjuredBodyPart || ''}
+            onOtherPartChange={(val) => handleChange('otherInjuredBodyPart', val)}
+          />
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              อุปกรณ์/เครื่องมือ/เครื่องจักรที่เกี่ยวข้อง (Equipment/Tools/Machinery Related)
+            </label>
+            <input
+              type="text"
+              value={formData.equipmentRelated}
+              onChange={(e) => handleChange('equipmentRelated', e.target.value)}
+              placeholder="เช่น เครื่องตัดแผ่นเหล็ก CNC, รถโฟล์คลิฟต์, มีดคัตเตอร์, สารเคมี..."
+              className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">ค่าใช้จ่ายในการรักษา (Cost of Treatment - บาท)</label>
+              <input
+                type="number"
+                value={formData.treatmentCost}
+                onChange={(e) => handleChange('treatmentCost', e.target.value)}
+                placeholder="0"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">มูลค่าทรัพย์สินที่เสียหาย (Property Damaged - บาท)</label>
+              <input
+                type="number"
+                value={formData.propertyDamageValue}
+                onChange={(e) => handleChange('propertyDamageValue', e.target.value)}
+                placeholder="0"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 5: Incident Details & AI Assistance */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center font-bold">5</span>
+              <h3 className="text-sm font-bold text-slate-900">
+                รายละเอียดของการเกิดอุบัติเหตุ (Incident Details)
+              </h3>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowAiModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-indigo-800 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-200 hover:brightness-110 transition-all"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>ใช้ AI วิเคราะห์สาเหตุ (AI Assist)</span>
+            </button>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-500 mb-1">
+              (อธิบายรายละเอียด: ใคร ทำอะไร ที่ไหน เมื่อไร อย่างไร) <span className="text-rose-500">*</span>
+            </label>
+            <textarea
+              rows={5}
+              value={formData.detailsText}
+              onChange={(e) => handleChange('detailsText', e.target.value)}
+              placeholder="พิมพ์อธิบายเหตุการณ์โดยละเอียด เช่น ขณะผู้ประสบเหตุสวมถุงมือปฏิบัติงานป้อนวัสดุเข้าเครื่อง..."
+              className="w-full p-3 text-xs bg-white border border-slate-300 rounded-2xl focus:ring-2 focus:ring-blue-500 focus:outline-none leading-relaxed"
+            />
+          </div>
+
+          {/* AI Analysis Display if applied */}
+          {formData.aiAnalysis && (
+            <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between text-indigo-950 font-bold text-xs border-b border-indigo-200/80 pb-2">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-indigo-600" />
+                  ผลวิเคราะห์จาก AI จป.วิชาชีพ
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleChange('aiAnalysis', undefined)}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 underline font-normal"
+                >
+                  ลบออก
+                </button>
+              </div>
+
+              {formData.aiAnalysis.summary && (
+                <p className="text-xs text-slate-800 leading-relaxed font-medium">
+                  {formData.aiAnalysis.summary}
+                </p>
+              )}
+
+              {formData.aiAnalysis.preventativeActions && (
+                <div className="text-xs text-slate-700 space-y-1">
+                  <span className="font-bold text-indigo-900 block">มาตรการป้องกันแก้ไขเสนอแนะ:</span>
+                  <ul className="list-disc list-inside space-y-0.5 pl-1">
+                    {formData.aiAnalysis.preventativeActions.map((act, i) => (
+                      <li key={i}>{act}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Section 6 & 7: Grid layout */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Section 6: Helping Victims */}
+          <section className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+              <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center font-bold">6</span>
+              <h3 className="text-xs font-bold text-slate-900">การช่วยเหลือผู้ประสบเหตุ (Helping Victims)</h3>
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.firstAid}
+                  onChange={(e) => handleChange('firstAid', e.target.checked)}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>ปฐมพยาบาล (First Aid)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.sentToHospital}
+                  onChange={(e) => handleChange('sentToHospital', e.target.checked)}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>ส่งโรงพยาบาล (Sent to Hospital)</span>
+              </label>
+
+              {formData.sentToHospital && (
+                <div className="pl-6 space-y-1 pt-1 animate-fadeIn">
+                  <label className="block text-[11px] font-medium text-slate-600">ชื่อโรงพยาบาล (Hospital Name)</label>
+                  <input
+                    type="text"
+                    value={formData.hospitalName}
+                    onChange={(e) => handleChange('hospitalName', e.target.value)}
+                    placeholder="ระบุชื่อโรงพยาบาล..."
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Section 7: Evidence Collection */}
+          <section className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+              <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center font-bold">7</span>
+              <h3 className="text-xs font-bold text-slate-900">การเก็บหลักฐาน (Evidence Collection)</h3>
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.photoScene}
+                  onChange={(e) => handleChange('photoScene', e.target.checked)}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>รูปถ่ายบริเวณที่เกิดเหตุ (Photos of the Scene)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.blockArea}
+                  onChange={(e) => handleChange('blockArea', e.target.checked)}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>ปิดกั้นพื้นที่ (Block Off Area)</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.simulatedPicture}
+                  onChange={(e) => handleChange('simulatedPicture', e.target.checked)}
+                  className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>ภาพจำลองเหตุการณ์ (Picture Simulating Events)</span>
+              </label>
+
+              <div className="pt-1">
+                <input
+                  type="text"
+                  value={formData.otherEvidence}
+                  onChange={(e) => handleChange('otherEvidence', e.target.value)}
+                  placeholder="อื่นๆ ระบุหลักฐานเพิ่มเติม (Other)..."
+                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Section 8: Action Items Checklist */}
+        <section className="space-y-4">
+          <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+            <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs flex items-center justify-center font-bold">8</span>
+            <h3 className="text-sm font-bold text-slate-900">
+              การดำเนินการขั้นต้นและการประเมิน (Action Items Checklist)
+            </h3>
+          </div>
+
+          <div className="space-y-3">
+            {/* Question 1 */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-800">
+                1. แจ้ง/ประกาศให้พนักงานในหน่วยงานทราบเหตุการณ์ และวิธีป้องกันไม่ให้เกิดเหตุซ้ำ
+              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="act1"
+                    checked={formData.action1_notifyEmployees === true}
+                    onChange={() => handleChange('action1_notifyEmployees', true)}
+                  />
+                  <span>ใช่ (Yes)</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="act1"
+                    checked={formData.action1_notifyEmployees === false}
+                    onChange={() => handleChange('action1_notifyEmployees', false)}
+                  />
+                  <span>ไม่ใช่ (No)</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Question 2 */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-800">
+                  2. แจ้ง จป. ให้ทราบทันทีเมื่อเกิดเหตุ (Inform Safety Officer)
+                </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="radio"
+                      name="act2"
+                      checked={formData.action2_informSafetyOfficer === true}
+                      onChange={() => handleChange('action2_informSafetyOfficer', true)}
+                    />
+                    <span>ใช่ (Yes)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="radio"
+                      name="act2"
+                      checked={formData.action2_informSafetyOfficer === false}
+                      onChange={() => handleChange('action2_informSafetyOfficer', false)}
+                    />
+                    <span>ไม่ใช่ (No)</span>
+                  </label>
+                </div>
+              </div>
+
+              {formData.action2_informSafetyOfficer === true && (
+                <div className="pl-2 pt-1">
+                  <input
+                    type="text"
+                    value={formData.safetyOfficerName}
+                    onChange={(e) => handleChange('safetyOfficerName', e.target.value)}
+                    placeholder="ระบุชื่อ เจ้าหน้าที่ความปลอดภัย (จป.):"
+                    className="w-full sm:w-80 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-xl"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Question 3 */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-800">
+                3. อุบัติเหตุที่เกิดขึ้นเป็น "การกระทำที่ไม่ปลอดภัย" (Unsafe Actions)
+              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="act3"
+                    checked={formData.action3_isUnsafeAction === true}
+                    onChange={() => handleChange('action3_isUnsafeAction', true)}
+                  />
+                  <span>ใช่ (Yes)</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="act3"
+                    checked={formData.action3_isUnsafeAction === false}
+                    onChange={() => handleChange('action3_isUnsafeAction', false)}
+                  />
+                  <span>ไม่ใช่ (No)</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Question 4 */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-800">
+                4. อุบัติเหตุที่เกิดขึ้นเป็น "สภาพการณ์ที่ไม่ปลอดภัย" (Unsafe Conditions)
+              </span>
+              <div className="flex items-center gap-3 shrink-0">
+                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="act4"
+                    checked={formData.action4_isUnsafeCondition === true}
+                    onChange={() => handleChange('action4_isUnsafeCondition', true)}
+                  />
+                  <span>ใช่ (Yes)</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="radio"
+                    name="act4"
+                    checked={formData.action4_isUnsafeCondition === false}
+                    onChange={() => handleChange('action4_isUnsafeCondition', false)}
+                  />
+                  <span>ไม่ใช่ (No)</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Question 5 */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
+              <label className="block text-xs font-medium text-slate-800">
+                5. อื่นๆ โปรดระบุ (Other, please specify)
+              </label>
+              <input
+                type="text"
+                value={formData.action5_otherSpecify}
+                onChange={(e) => handleChange('action5_otherSpecify', e.target.value)}
+                placeholder="ระบุข้อสังเกต หรือการดำเนินการเพิ่มเติม..."
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 9: Attachments / Photos */}
+        <section className="space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-xl bg-slate-900 text-white text-xs flex items-center justify-center font-bold shadow-2xs">9</span>
+              <h3 className="text-sm font-bold text-slate-900">ภาพประกอบ (Attachments / Photos)</h3>
+            </div>
+
+            <label className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold cursor-pointer shadow-sm">
+              <Upload className="w-3.5 h-3.5" />
+              <span>แนบรูปถ่าย (+ Upload Photos)</span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {formData.photos.length === 0 ? (
+            <div className="border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center bg-slate-50/80">
+              <ImageIcon className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-xs text-slate-500 font-medium">ยังไม่มีรูปภาพประกอบ สามารถกดปุ่มแนบรูปถ่ายด้านบนเพื่อแนบรูปสถานที่เกิดเหตุ</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {formData.photos.map((photo) => (
+                <div key={photo.id} className="bg-slate-50/80 border border-slate-200 rounded-2xl p-3 space-y-2">
+                  <div className="relative group">
+                    <img
+                      src={photo.url}
+                      alt={photo.caption}
+                      className="w-full h-36 object-cover rounded-xl border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhoto(photo.id)}
+                      className="absolute top-2 right-2 p-1.5 bg-rose-600 text-white rounded-lg shadow hover:bg-rose-700 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={photo.caption}
+                    onChange={(e) => handleCaptionChange(photo.id, e.target.value)}
+                    placeholder="ใส่คำอธิบายภาพ..."
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Section 10: Data Recorder */}
+        <section className="space-y-4">
+          <div className="flex items-center gap-2.5 border-b border-slate-200 pb-2">
+            <span className="w-7 h-7 rounded-xl bg-slate-900 text-white text-xs flex items-center justify-center font-bold shadow-2xs">10</span>
+            <h3 className="text-sm font-bold text-slate-900">ผู้บันทึกข้อมูล (Data Recorder)</h3>
+          </div>
+
+          <div className="p-4 bg-slate-50/80 border border-slate-200/90 rounded-2xl space-y-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              ชื่อ-นามสกุล / ตำแหน่งผู้บันทึกข้อมูล (Data Recorder Name & Position)
+            </label>
+            <input
+              type="text"
+              value={formData.dataRecorder ?? 'นางสาวปนัดดา พิศโสระ (Safety officer)'}
+              onChange={(e) => handleChange('dataRecorder', e.target.value)}
+              placeholder="ระบุชื่อผู้บันทึกข้อมูล..."
+              className="w-full px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:border-slate-800 focus:ring-2 focus:ring-slate-900/10 focus:outline-none transition-all font-medium"
+            />
+          </div>
+        </section>
+
+      </div>
+
+      {/* AI Assistant Modal */}
+      <AIAssistantModal
+        isOpen={showAiModal}
+        onClose={() => setShowAiModal(false)}
+        detailsText={formData.detailsText}
+        location={formData.location}
+        taskPerformed={formData.taskPerformed}
+        accidentTypes={formData.accidentTypes}
+        injuredBodyParts={formData.injuredBodyParts}
+        equipmentRelated={formData.equipmentRelated}
+        onApplyAnalysis={(analysis) => {
+          handleChange('aiAnalysis', analysis);
+          if (analysis.unsafeCategory === 'action') {
+            handleChange('action3_isUnsafeAction', true);
+          } else if (analysis.unsafeCategory === 'condition') {
+            handleChange('action4_isUnsafeCondition', true);
+          } else if (analysis.unsafeCategory === 'both') {
+            handleChange('action3_isUnsafeAction', true);
+            handleChange('action4_isUnsafeCondition', true);
+          }
+          showToast('นำผลวิเคราะห์ AI เข้าสู่แบบฟอร์มเรียบร้อย');
+        }}
+      />
+    </div>
+  );
+};
